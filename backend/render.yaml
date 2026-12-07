@@ -1,0 +1,32 @@
+services:
+  - type: worker
+    name: telegram-intelligence-agent
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: SCHEDULE_OVERNIGHT
+        value: "0 8 * * *"
+      - key: SCHEDULE_DAILY
+        value: "0 20 * * *"
+      - key: SCHEDULE_WEEKLY
+        value: "0 9 * * 1"
+      - key: TIMEZONE
+        value: Africa/Addis_Ababa
+      - key: PORT
+        value: "3000"
+      - key: TELEGRAM_API_ID
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: TELEGRAM_SESSION_STRING
+        sync: false
