@@ -12,6 +12,7 @@ import { addSource, removeSource, listSources, isMonitored } from '../services/s
 import { analyseWindow, analyseTopics, askQuestion } from '../services/analyser.js';
 import { subscribe, unsubscribe } from '../database/subscribersRepo.js';
 import { listMyChats, joinChat, isUserbotRunning } from '../services/userbot.js';
+import { insertMessage } from '../database/messagesRepo.js';
 
 /** Remembers the last /sources mychats listing per requesting chat */
 const chatListings = new Map();
@@ -471,16 +472,65 @@ export function registerCommands(bot) {
     }
   });
 
-  // Plain text messages (not commands) — only reply in private chats.
-  // Group messages are handled silently by the collector.
-  bot.on('message', (msg) => {
-    // Only respond in private chats
+  // Plain text messages and forwarded messages — private chats only
+  bot.on('message', async (msg) => {
+    // Only handle private chats
     if (msg.chat?.type !== 'private') return;
     // Ignore commands
     if (msg.text && msg.text.startsWith('/')) return;
-    // Ignore non-text updates
-    if (!msg.text) return;
 
+    // ── Forward collector ────────────────────────────────────────────────
+    const forwardedChat =
+      msg.forward_origin?.chat ??
+      msg.forward_from_chat ??
+      null;
+
+    if (forwardedChat && forwardedChat.id) {
+      const sourceId    = String(forwardedChat.id);
+      const sourceTitle = forwardedChat.title ?? `Chat ${sourceId}`;
+      const sourceType  = forwardedChat.type  ?? 'unknown';
+      const text        = msg.text ?? msg.caption ?? null;
+
+      // Register source if new
+      const { isNew } = addSource({ id: sourceId, title: sourceTitle, type: sourceType });
+      if (isNew) {
+        console.log(`[forward] ✔ New source: "${sourceTitle}" (${sourceId})`);
+      }
+
+      // Save the message
+      if (text) {
+        const record = {
+          id:         `${sourceId}:${msg.forward_from_message_id ?? msg.message_id}`,
+          sourceId,
+          sourceName: sourceTitle,
+          fromId:     msg.forward_origin?.sender_user?.id
+            ? String(msg.forward_origin.sender_user.id)
+            : null,
+          fromName:   msg.forward_origin?.sender_user
+            ? [msg.forward_origin.sender_user.first_name, msg.forward_origin.sender_user.last_name]
+                .filter(Boolean).join(' ') || null
+            : (msg.forward_origin?.sender_name ?? null),
+          text,
+          date:       msg.forward_origin?.date
+            ? new Date(msg.forward_origin.date * 1000).toISOString()
+            : new Date(msg.date * 1000).toISOString(),
+          receivedAt: new Date().toISOString(),
+        };
+        insertMessage(record);
+        console.log(`[forward] Saved message from "${sourceTitle}"`);
+      }
+
+      return bot.sendMessage(
+        msg.chat.id,
+        isNew
+          ? `✅ *New source added: ${sourceTitle}*\n\nKeep forwarding messages from this ${sourceType} — I will collect them all.\n\n_Select multiple messages in Telegram and forward them all at once to save time._`
+          : `📥 *Collected from ${sourceTitle}*\n\n_Keep forwarding to add more messages._`,
+        { parse_mode: 'Markdown' }
+      );
+    }
+
+    // ── Plain text (not a forward) ────────────────────────────────────────
+    if (!msg.text) return;
     bot.sendMessage(msg.chat.id, RESPONSES.unknown);
   });
 }
