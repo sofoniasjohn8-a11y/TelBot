@@ -480,21 +480,39 @@ export function registerCommands(bot) {
     if (msg.text && msg.text.startsWith('/')) return;
 
     // ── Forward collector ────────────────────────────────────────────────
-    // Debug: log forward fields so we can see what Telegram sends
-    if (msg.forward_origin || msg.forward_from_chat || msg.forward_from) {
-      console.log(`[forward] DEBUG origin=${JSON.stringify(msg.forward_origin)} from_chat=${JSON.stringify(msg.forward_from_chat)} from=${JSON.stringify(msg.forward_from)}`);
-    }
+    const isForward = !!(msg.forward_origin || msg.forward_from_chat || msg.forward_from);
 
-    const forwardedChat =
-      msg.forward_origin?.chat ??
-      msg.forward_from_chat ??
-      null;
+    if (isForward) {
+      const origin = msg.forward_origin;
+      const text   = msg.text ?? msg.caption ?? null;
 
-    if (forwardedChat && forwardedChat.id) {
-      const sourceId    = String(forwardedChat.id);
-      const sourceTitle = forwardedChat.title ?? `Chat ${sourceId}`;
-      const sourceType  = forwardedChat.type  ?? 'unknown';
-      const text        = msg.text ?? msg.caption ?? null;
+      // Determine source chat from forward metadata
+      let sourceId    = null;
+      let sourceTitle = null;
+      let sourceType  = 'unknown';
+
+      if (origin?.chat) {
+        // Forwarded from a channel or group (best case)
+        sourceId    = String(origin.chat.id);
+        sourceTitle = origin.chat.title ?? `Chat ${origin.chat.id}`;
+        sourceType  = origin.chat.type ?? 'unknown';
+      } else if (msg.forward_from_chat) {
+        // Legacy field
+        sourceId    = String(msg.forward_from_chat.id);
+        sourceTitle = msg.forward_from_chat.title ?? `Chat ${msg.forward_from_chat.id}`;
+        sourceType  = msg.forward_from_chat.type ?? 'unknown';
+      } else if (origin?.type === 'channel') {
+        sourceId    = String(origin.chat?.id ?? 'unknown');
+        sourceTitle = origin.chat?.title ?? 'Unknown Channel';
+        sourceType  = 'channel';
+      } else {
+        // Forwarded from a user — save under a manual inbox source
+        sourceId    = 'manual_inbox';
+        sourceTitle = 'Manual Inbox (forwarded messages)';
+        sourceType  = 'manual';
+      }
+
+      console.log(`[forward] DEBUG origin=${JSON.stringify(origin)} sourceId=${sourceId} sourceTitle=${sourceTitle}`);
 
       // Register source if new
       const { isNew } = addSource({ id: sourceId, title: sourceTitle, type: sourceType });
@@ -504,31 +522,30 @@ export function registerCommands(bot) {
 
       // Save the message
       if (text) {
+        const fromName = origin?.sender_user
+          ? [origin.sender_user.first_name, origin.sender_user.last_name].filter(Boolean).join(' ') || null
+          : (origin?.sender_name ?? msg.forward_from?.first_name ?? null);
+
         const record = {
           id:         `${sourceId}:${msg.forward_from_message_id ?? msg.message_id}`,
           sourceId,
           sourceName: sourceTitle,
-          fromId:     msg.forward_origin?.sender_user?.id
-            ? String(msg.forward_origin.sender_user.id)
-            : null,
-          fromName:   msg.forward_origin?.sender_user
-            ? [msg.forward_origin.sender_user.first_name, msg.forward_origin.sender_user.last_name]
-                .filter(Boolean).join(' ') || null
-            : (msg.forward_origin?.sender_name ?? null),
+          fromId:     origin?.sender_user?.id ? String(origin.sender_user.id) : null,
+          fromName,
           text,
-          date:       msg.forward_origin?.date
-            ? new Date(msg.forward_origin.date * 1000).toISOString()
+          date:       origin?.date
+            ? new Date(origin.date * 1000).toISOString()
             : new Date(msg.date * 1000).toISOString(),
           receivedAt: new Date().toISOString(),
         };
         insertMessage(record);
-        console.log(`[forward] Saved message from "${sourceTitle}"`);
+        console.log(`[forward] ✔ Saved message from "${sourceTitle}"`);
       }
 
       return bot.sendMessage(
         msg.chat.id,
         isNew
-          ? `✅ *New source added: ${sourceTitle}*\n\nKeep forwarding messages from this ${sourceType} — I will collect them all.\n\n_Select multiple messages in Telegram and forward them all at once to save time._`
+          ? `✅ *New source added: ${sourceTitle}*\n\nKeep forwarding messages — I will collect them all for analysis.\n\n_Tip: Select multiple messages in Telegram and forward them all at once._`
           : `📥 *Collected from ${sourceTitle}*\n\n_Keep forwarding to add more messages._`,
         { parse_mode: 'Markdown' }
       );
