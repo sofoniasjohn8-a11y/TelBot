@@ -480,6 +480,11 @@ export function registerCommands(bot) {
     if (msg.text && msg.text.startsWith('/')) return;
 
     // ── Forward collector ────────────────────────────────────────────────
+    // Debug: log forward fields so we can see what Telegram sends
+    if (msg.forward_origin || msg.forward_from_chat || msg.forward_from) {
+      console.log(`[forward] DEBUG origin=${JSON.stringify(msg.forward_origin)} from_chat=${JSON.stringify(msg.forward_from_chat)} from=${JSON.stringify(msg.forward_from)}`);
+    }
+
     const forwardedChat =
       msg.forward_origin?.chat ??
       msg.forward_from_chat ??
