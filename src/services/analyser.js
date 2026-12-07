@@ -68,7 +68,9 @@ function filterByWindow(messages, from, to) {
   const f = new Date(from).getTime();
   const t = new Date(to).getTime();
   return messages.filter((m) => {
-    const d = new Date(m.date).getTime();
+    // Use receivedAt (when our server got it) so forwarded messages
+    // from old dates are included in the current window
+    const d = new Date(m.receivedAt ?? m.date).getTime();
     return d >= f && d <= t;
   });
 }
@@ -150,16 +152,19 @@ export async function analyseWindow(type, sourceId = null) {
   if (cached) return { result: cached.result, cached: true, messageCount: null };
 
   // Fetch and filter messages
-  const all      = sourceId ? findMessagesBySource(sourceId, 2000) : findAllMessages(2000);
-  const filtered = filterByWindow(all, window.from, window.to);
+  // Use all messages without time filter — this ensures manually forwarded
+  // messages (which may have old original dates) are always included
+  const all = sourceId ? findMessagesBySource(sourceId, 2000) : findAllMessages(2000);
 
-  if (filtered.length === 0) {
+  if (all.length === 0) {
     return {
-      result: `No messages were collected during this time window (${window.from.slice(0, 10)} ${window.from.slice(11, 16)} → ${window.to.slice(11, 16)} UTC).`,
+      result: `No messages have been collected yet.\n\nForward messages from any Telegram group to me, or add a group source using /sources add.`,
       cached: false,
       messageCount: 0,
     };
   }
+
+  const filtered = all;
 
   const transcript = formatTranscript(filtered);
   const windowLabel =
@@ -198,11 +203,12 @@ export async function analyseTopics(period = 'today') {
   if (cached) return { result: cached.result, cached: true, messageCount: null };
 
   const all      = findAllMessages(2000);
-  const filtered = filterByWindow(all, window.from, window.to);
 
-  if (filtered.length === 0) {
-    return { result: 'No messages found for topic analysis.', cached: false, messageCount: 0 };
+  if (all.length === 0) {
+    return { result: 'No messages found for topic analysis. Forward some messages first.', cached: false, messageCount: 0 };
   }
+
+  const filtered = all;
 
   const transcript = formatTranscript(filtered);
 
@@ -243,11 +249,12 @@ export async function askQuestion(question, scope = 'today') {
   if (cached) return { result: cached.result, cached: true, messageCount: null };
 
   const all      = findAllMessages(2000);
-  const filtered = filterByWindow(all, window.from, window.to);
 
-  if (filtered.length === 0) {
-    return { result: 'No messages are available to answer your question.', cached: false, messageCount: 0 };
+  if (all.length === 0) {
+    return { result: 'No messages are available to answer your question. Forward some messages first.', cached: false, messageCount: 0 };
   }
+
+  const filtered = all;
 
   const transcript = formatTranscript(filtered);
 
