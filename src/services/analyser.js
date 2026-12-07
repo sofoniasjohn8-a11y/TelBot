@@ -100,10 +100,10 @@ function formatTranscript(messages) {
 const SYSTEM_PROMPT = `You are an intelligence analyst assistant. \
 You receive transcripts of Telegram group and channel messages and produce \
 structured, concise intelligence reports. \
-Write in clear, professional English. \
+Always write your response in Amharic (አማርኛ). \
 Use bullet points for lists. \
 Never invent information not present in the transcript. \
-If the transcript contains no meaningful content, say so clearly.`;
+If the transcript contains no meaningful content, say so clearly in Amharic.`;
 
 // ─── Core OpenAI call ─────────────────────────────────────────────────────────
 
