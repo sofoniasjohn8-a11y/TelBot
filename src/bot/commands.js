@@ -13,6 +13,7 @@ import { analyseWindow, analyseTopics, askQuestion } from '../services/analyser.
 import { subscribe, unsubscribe } from '../database/subscribersRepo.js';
 import { listMyChats, joinChat, isUserbotRunning } from '../services/userbot.js';
 import { insertMessage } from '../database/messagesRepo.js';
+import { clearAllAnalyses } from '../database/analysesRepo.js';
 
 /** Remembers the last /sources mychats listing per requesting chat */
 const chatListings = new Map();
@@ -34,6 +35,7 @@ export const COMMAND_LIST = [
   { command: 'ask',       description: 'Ask a question about collected messages' },
   { command: 'subscribe',   description: 'Receive scheduled reports automatically' },
   { command: 'unsubscribe', description: 'Stop receiving scheduled reports' },
+  { command: 'clearcache',  description: 'Clear analysis cache to force fresh reports' },
 ];
 
 // ─── Response text ────────────────────────────────────────────────────────────
@@ -427,6 +429,16 @@ export function registerCommands(bot) {
         chat_id: chatId, message_id: thinking.message_id,
       });
     }
+  });
+
+  // /clearcache
+  bot.onText(/^\/clearcache(@\w+)?$/, (msg) => {
+    const removed = clearAllAnalyses();
+    console.log(`[cache] Cleared ${removed} cached analyses.`);
+    bot.sendMessage(
+      msg.chat.id,
+      `🗑️ Cache cleared (${removed} entries removed).\n\nThe next report command will generate a fresh analysis.`
+    );
   });
 
   // /subscribe

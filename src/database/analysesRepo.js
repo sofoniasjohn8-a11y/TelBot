@@ -9,7 +9,7 @@
 import db from './db.js';
 
 /** Cache TTL in milliseconds — results older than this are considered stale */
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const stmts = {
   insert: db.prepare(`
@@ -91,6 +91,13 @@ export function getCachedAnalysis(type, windowKey) {
  */
 export function getRecentAnalyses(type, limit = 10) {
   return stmts.findRecent.all(type, limit);
+}
+
+/**
+ * Deletes all cached analyses. Used when settings change (e.g. language).
+ */
+export function clearAllAnalyses() {
+  return db.prepare('DELETE FROM analyses').run().changes;
 }
 
 /**
